@@ -1,4 +1,4 @@
-package com.mistdig.misttags;
+package com.mistdig.misttags.tags;
 
 import java.util.UUID;
 
@@ -13,11 +13,22 @@ public class PlayerTagData {
     private final UUID uuid;
     private volatile String name;
 
-    private volatile String prefix;
-    private volatile long prefixExpire;
+    private record TimedTag(String value, long expiry) {
+        boolean expired() {
+            return value != null && expiry > 0 && System.currentTimeMillis() >= expiry;
+        }
+    }
 
-    private volatile String suffix;
-    private volatile long suffixExpire;
+    private static final TimedTag EMPTY = new TimedTag(null, 0);
+    private volatile TimedTag prefix = EMPTY;
+    private volatile TimedTag suffix = EMPTY;
+    private volatile String selectedPrefix;
+    private volatile String selectedSuffix;
+
+    public String getSelectedPrefix() { return selectedPrefix; }
+    public String getSelectedSuffix() { return selectedSuffix; }
+    public void setSelectedPrefix(String preset) { selectedPrefix = preset; }
+    public void setSelectedSuffix(String preset) { selectedSuffix = preset; }
 
     // Timestamps of the player's own last self-service (misttags.custom) change, tracked
     // separately per type so a cooldown on prefixes doesn't also block suffixes. Never
@@ -36,32 +47,28 @@ public class PlayerTagData {
     public String getName() { return name; }
     public void setName(String name) { this.name = name; }
 
-    public String getPrefix() { return prefix; }
-    public long getPrefixExpire() { return prefixExpire; }
+    public String getPrefix() { return prefix.value(); }
+    public long getPrefixExpire() { return prefix.expiry(); }
     public void setPrefix(String prefix, long expireAtEpochMs) {
-        this.prefix = prefix;
-        this.prefixExpire = expireAtEpochMs;
+        this.prefix = prefix == null ? EMPTY : new TimedTag(prefix, expireAtEpochMs);
     }
     public void clearPrefix() {
-        this.prefix = null;
-        this.prefixExpire = 0;
+        this.prefix = EMPTY;
     }
     public boolean isPrefixExpired() {
-        return prefix != null && prefixExpire > 0 && System.currentTimeMillis() > prefixExpire;
+        return prefix.expired();
     }
 
-    public String getSuffix() { return suffix; }
-    public long getSuffixExpire() { return suffixExpire; }
+    public String getSuffix() { return suffix.value(); }
+    public long getSuffixExpire() { return suffix.expiry(); }
     public void setSuffix(String suffix, long expireAtEpochMs) {
-        this.suffix = suffix;
-        this.suffixExpire = expireAtEpochMs;
+        this.suffix = suffix == null ? EMPTY : new TimedTag(suffix, expireAtEpochMs);
     }
     public void clearSuffix() {
-        this.suffix = null;
-        this.suffixExpire = 0;
+        this.suffix = EMPTY;
     }
     public boolean isSuffixExpired() {
-        return suffix != null && suffixExpire > 0 && System.currentTimeMillis() > suffixExpire;
+        return suffix.expired();
     }
 
     public long getLastCustomPrefixChange() { return lastCustomPrefixChange; }
@@ -73,8 +80,8 @@ public class PlayerTagData {
     public long getLastSeen() { return lastSeen; }
     public void setLastSeen(long epochMs) { this.lastSeen = epochMs; }
 
-    /** Used to skip writing empty entries to disk and to skip chat/display work. */
+    /** Whether the player has an assigned prefix or suffix. */
     public boolean isEmpty() {
-        return prefix == null && suffix == null;
+        return prefix.value() == null && suffix.value() == null;
     }
 }

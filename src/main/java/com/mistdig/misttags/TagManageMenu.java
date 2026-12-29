@@ -1,9 +1,18 @@
 package com.mistdig.misttags;
 
+import com.mistdig.misttags.tags.TagType;
+import com.mistdig.misttags.tags.PlayerTagData;
+import com.mistdig.misttags.format.MiniMessageSanitizer;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
-import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -15,175 +24,170 @@ import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
-import java.time.Duration;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-
 public final class TagManageMenu implements Listener {
+   private final MistTagsRuntime plugin;
+   private final Map<UUID, TagManageMenu.MenuTarget> openMenus = new ConcurrentHashMap<>();
 
-    private final MistTags plugin;
-    private final Map<UUID, MenuTarget> openMenus = new ConcurrentHashMap<>();
+   public TagManageMenu(MistTagsRuntime var1) {
+      this.plugin = var1;
+   }
 
-    public TagManageMenu(MistTags plugin) {
-        this.plugin = plugin;
-    }
+   public void open(Player var1, PlayerTagData var2) {
+      if (!PaperDialogUtil.showManageDialog(this.plugin, var1, var2)) {
+         TagManageMenu.MenuTarget var3 = new TagManageMenu.MenuTarget(var2.getUuid(), var2.getName());
+         Inventory var4 = Bukkit.createInventory(new TagManageMenu.Holder(var3), 27, ChatColor.DARK_AQUA + "MistTags: " + var3.name());
+         this.fill(var4, var2);
+         this.openMenus.put(var1.getUniqueId(), var3);
+         var1.openInventory(var4);
+      }
+   }
 
-    public void open(Player viewer, PlayerTagData targetData) {
-        if (PaperDialogUtil.showManageDialog(plugin, viewer, targetData)) return;
+   private void fill(Inventory var1, PlayerTagData var2) {
+      var1.setItem(4, this.item(Material.NAME_TAG, ChatColor.AQUA + var2.getName(), List.of(ChatColor.GRAY + "Manage this player's active MistTags.")));
+      var1.setItem(10, this.tagInfo(Material.PAPER, ChatColor.GREEN + "Prefix", var2.getPrefix(), var2.getPrefixExpire()));
+      var1.setItem(11, this.button(Material.BARRIER, ChatColor.RED + "Delete Prefix", "Remove this player's active MistTags prefix."));
+      var1.setItem(12, this.button(Material.WRITABLE_BOOK, ChatColor.YELLOW + "Edit Prefix", "Click to paste the edit command into chat."));
+      var1.setItem(13, this.button(Material.CLOCK, ChatColor.GOLD + "Prefix Time Left", this.timeLeft(var2.getPrefix(), var2.getPrefixExpire())));
+      var1.setItem(15, this.tagInfo(Material.PAPER, ChatColor.GREEN + "Suffix", var2.getSuffix(), var2.getSuffixExpire()));
+      var1.setItem(16, this.button(Material.BARRIER, ChatColor.RED + "Delete Suffix", "Remove this player's active MistTags suffix."));
+      var1.setItem(17, this.button(Material.WRITABLE_BOOK, ChatColor.YELLOW + "Edit Suffix", "Click to paste the edit command into chat."));
+      var1.setItem(22, this.button(Material.CLOCK, ChatColor.GOLD + "Suffix Time Left", this.timeLeft(var2.getSuffix(), var2.getSuffixExpire())));
+   }
 
-        MenuTarget target = new MenuTarget(targetData.getUuid(), targetData.getName());
-        Inventory inventory = Bukkit.createInventory(new Holder(target), 27,
-                ChatColor.DARK_AQUA + "MistTags: " + target.name());
-
-        fill(inventory, targetData);
-        openMenus.put(viewer.getUniqueId(), target);
-        viewer.openInventory(inventory);
-    }
-
-    private void fill(Inventory inventory, PlayerTagData data) {
-        inventory.setItem(4, item(Material.NAME_TAG, ChatColor.AQUA + data.getName(),
-                List.of(ChatColor.GRAY + "Manage this player's active MistTags.")));
-
-        inventory.setItem(10, tagInfo(Material.PAPER, ChatColor.GREEN + "Prefix", data.getPrefix(), data.getPrefixExpire()));
-        inventory.setItem(11, button(Material.BARRIER, ChatColor.RED + "Delete Prefix",
-                "Remove this player's active MistTags prefix."));
-        inventory.setItem(12, button(Material.WRITABLE_BOOK, ChatColor.YELLOW + "Edit Prefix",
-                "Click to paste the edit command into chat."));
-        inventory.setItem(13, button(Material.CLOCK, ChatColor.GOLD + "Prefix Time Left",
-                timeLeft(data.getPrefix(), data.getPrefixExpire())));
-
-        inventory.setItem(15, tagInfo(Material.PAPER, ChatColor.GREEN + "Suffix", data.getSuffix(), data.getSuffixExpire()));
-        inventory.setItem(16, button(Material.BARRIER, ChatColor.RED + "Delete Suffix",
-                "Remove this player's active MistTags suffix."));
-        inventory.setItem(17, button(Material.WRITABLE_BOOK, ChatColor.YELLOW + "Edit Suffix",
-                "Click to paste the edit command into chat."));
-        inventory.setItem(22, button(Material.CLOCK, ChatColor.GOLD + "Suffix Time Left",
-                timeLeft(data.getSuffix(), data.getSuffixExpire())));
-    }
-
-    @EventHandler(priority = EventPriority.HIGHEST)
-    public void onClick(InventoryClickEvent event) {
-        if (!(event.getInventory().getHolder() instanceof Holder holder)) return;
-        event.setCancelled(true);
-        if (!(event.getWhoClicked() instanceof Player player)) return;
-        if (!hasStaffPermission(player)) {
-            plugin.messages().send(player, "no-permission");
-            return;
-        }
-
-        PlayerTagData data = plugin.getData(holder.target.uuid());
-        if (data == null) {
-            plugin.messages().send(player, "list-missing", Map.of("player", holder.target.name()));
-            player.closeInventory();
-            return;
-        }
-
-        switch (event.getRawSlot()) {
-            case 11 -> deleteTag(player, data, "prefix");
-            case 12 -> suggestEdit(player, data, "prefix");
-            case 13 -> showTime(player, data, "prefix");
-            case 16 -> deleteTag(player, data, "suffix");
-            case 17 -> suggestEdit(player, data, "suffix");
-            case 22 -> showTime(player, data, "suffix");
-            default -> {
+   @EventHandler(priority = EventPriority.HIGHEST)
+   public void onClick(InventoryClickEvent var1) {
+      if (var1.getInventory().getHolder() instanceof TagManageMenu.Holder var2) {
+         var1.setCancelled(true);
+         if (var1.getWhoClicked() instanceof Player var5) {
+            if (!this.hasStaffPermission(var5)) {
+               this.plugin.messages().send(var5, "no-permission");
+            } else {
+               PlayerTagData var6 = this.plugin.getData(var2.target.uuid());
+               if (var6 == null) {
+                  this.plugin.messages().send(var5, "list-missing", Map.of("player", var2.target.name()));
+                  var5.closeInventory();
+               } else {
+                  switch (var1.getRawSlot()) {
+                     case 11:
+                        this.deleteTag(var5, var6, "prefix");
+                        break;
+                     case 12:
+                        this.suggestEdit(var5, var6, "prefix");
+                        break;
+                     case 13:
+                        this.showTime(var5, var6, "prefix");
+                     case 14:
+                     case 15:
+                     case 18:
+                     case 19:
+                     case 20:
+                     case 21:
+                     default:
+                        break;
+                     case 16:
+                        this.deleteTag(var5, var6, "suffix");
+                        break;
+                     case 17:
+                        this.suggestEdit(var5, var6, "suffix");
+                        break;
+                     case 22:
+                        this.showTime(var5, var6, "suffix");
+                  }
+               }
             }
-        }
-    }
+         }
+      }
+   }
 
-    @EventHandler
-    public void onClose(InventoryCloseEvent event) {
-        openMenus.remove(event.getPlayer().getUniqueId());
-    }
+   @EventHandler
+   public void onClose(InventoryCloseEvent var1) {
+      this.openMenus.remove(var1.getPlayer().getUniqueId());
+   }
 
-    private void deleteTag(Player player, PlayerTagData data, String type) {
-        boolean hadTag = "prefix".equals(type) ? data.getPrefix() != null : data.getSuffix() != null;
-        if (!hadTag) {
-            plugin.messages().send(player, "no-active-tag", Map.of("player", data.getName(), "type", type));
-            return;
-        }
-        if ("prefix".equals(type)) data.clearPrefix(); else data.clearSuffix();
-        plugin.markDirty();
-        refreshDisplay(data);
-        plugin.messages().send(player, "removed-tag", Map.of("player", data.getName(), "type", type));
-        player.closeInventory();
-    }
+   private void deleteTag(Player var1, PlayerTagData var2, String var3) {
+      boolean var4 = "prefix".equals(var3) ? var2.getPrefix() != null : var2.getSuffix() != null;
+      if (!var4) {
+         this.plugin.messages().send(var1, "no-active-tag", Map.of("player", var2.getName(), "type", var3));
+      } else {
+         plugin.tags().assign(var2, TagType.fromLabel(var3), null, 0, false);
+         this.plugin.messages().send(var1, "removed-tag", Map.of("player", var2.getName(), "type", var3));
+         var1.closeInventory();
+      }
+   }
 
-    private void suggestEdit(Player player, PlayerTagData data, String type) {
-        String command = "/mt add" + type + " " + data.getName() + " 30m ";
-        player.closeInventory();
-        ClickableMessageUtil.sendSuggestCommand(player, plugin.messages().prefix() + ChatColor.YELLOW
-                + "Click here to edit " + data.getName() + "'s " + type + ".", command);
-    }
+   private void suggestEdit(Player var1, PlayerTagData var2, String var3) {
+      String var4 = "/mt add" + var3 + " " + var2.getName() + " 30m ";
+      var1.closeInventory();
+      ClickableMessageUtil.sendSuggestCommand(
+         var1, this.plugin.messages().prefix() + ChatColor.YELLOW + "Click here to edit " + var2.getName() + "'s " + var3 + ".", var4
+      );
+   }
 
-    private void showTime(Player player, PlayerTagData data, String type) {
-        String stored = "prefix".equals(type) ? data.getPrefix() : data.getSuffix();
-        long expireAt = "prefix".equals(type) ? data.getPrefixExpire() : data.getSuffixExpire();
-        plugin.messages().send(player, "check-time", Map.of(
-                "player", data.getName(),
-                "type", type,
-                "time", timeLeft(stored, expireAt)
-        ));
-    }
+   private void showTime(Player var1, PlayerTagData var2, String var3) {
+      String var4 = "prefix".equals(var3) ? var2.getPrefix() : var2.getSuffix();
+      long var5 = "prefix".equals(var3) ? var2.getPrefixExpire() : var2.getSuffixExpire();
+      this.plugin.messages().send(var1, "check-time", Map.of("player", var2.getName(), "type", var3, "time", this.timeLeft(var4, var5)));
+   }
 
-    private ItemStack tagInfo(Material material, String name, String stored, long expireAt) {
-        List<String> lore = new ArrayList<>();
-        lore.add(ChatColor.GRAY + "Rendered: " + renderLegacy(stored));
-        lore.add(ChatColor.GRAY + "Raw: " + (stored == null ? "(none)" : stored));
-        lore.add(ChatColor.GRAY + "Time: " + timeLeft(stored, expireAt));
-        return item(material, name, lore);
-    }
+   private ItemStack tagInfo(Material var1, String var2, String var3, long var4) {
+      ArrayList var6 = new ArrayList();
+      var6.add(ChatColor.GRAY + "Rendered: " + this.renderLegacy(var3));
+      var6.add(ChatColor.GRAY + "Raw: " + (var3 == null ? "(none)" : var3));
+      var6.add(ChatColor.GRAY + "Time: " + this.timeLeft(var3, var4));
+      return this.item(var1, var2, var6);
+   }
 
-    private ItemStack button(Material material, String name, String description) {
-        return item(material, name, List.of(ChatColor.GRAY + description));
-    }
+   private ItemStack button(Material var1, String var2, String var3) {
+      return this.item(var1, var2, List.of(ChatColor.GRAY + var3));
+   }
 
-    private ItemStack item(Material material, String name, List<String> lore) {
-        ItemStack item = new ItemStack(material);
-        ItemMeta meta = item.getItemMeta();
-        if (meta != null) {
-            meta.setDisplayName(name);
-            meta.setLore(lore);
-            item.setItemMeta(meta);
-        }
-        return item;
-    }
+   private ItemStack item(Material var1, String var2, List<String> var3) {
+      ItemStack var4 = new ItemStack(var1);
+      ItemMeta var5 = var4.getItemMeta();
+      if (var5 != null) {
+         var5.setDisplayName(var2);
+         var5.setLore(var3);
+         var4.setItemMeta(var5);
+      }
 
-    private String renderLegacy(String stored) {
-        return stored == null ? ChatColor.GRAY + "(none)" : MiniMessageSanitizer.toLegacy(plugin.renderStoredRaw(stored));
-    }
+      return var4;
+   }
 
-    private String timeLeft(String stored, long expireAt) {
-        if (stored == null) return "no active tag";
-        if (expireAt <= 0) return "permanent";
-        long millis = expireAt - System.currentTimeMillis();
-        if (millis <= 0) return "expired";
-        return DurationParser.describe(Duration.ofMillis(millis));
-    }
+   private String renderLegacy(String var1) {
+      return var1 == null ? ChatColor.GRAY + "(none)" : MiniMessageSanitizer.toLegacy(this.plugin.renderStoredRaw(var1));
+   }
 
-    private void refreshDisplay(PlayerTagData data) {
-        if (plugin.getDisplayManager() != null) {
-            plugin.getDisplayManager().refresh(data.getUuid());
-        }
-    }
+   private String timeLeft(String var1, long var2) {
+      if (var1 == null) {
+         return "no active tag";
+      } else if (var2 <= 0L) {
+         return "permanent";
+      } else {
+         long var4 = var2 - System.currentTimeMillis();
+         return var4 <= 0L ? "expired" : DurationParser.describe(Duration.ofMillis(var4));
+      }
+   }
 
-    private boolean hasStaffPermission(Player player) {
-        return player.hasPermission("misttags.check")
-                || player.hasPermission("misttags.manage")
-                || player.hasPermission("misttags.admin")
-                || player.hasPermission("misttags.*")
-                || player.hasPermission("*");
-    }
+   private void refreshDisplay(PlayerTagData var1) {
+      if (this.plugin.getDisplayManager() != null) {
+         this.plugin.getDisplayManager().refresh(var1.getUuid());
+      }
+   }
 
-    private record MenuTarget(UUID uuid, String name) {
-    }
+   private boolean hasStaffPermission(Player var1) {
+      return var1.hasPermission("misttags.check")
+         || var1.hasPermission("misttags.manage")
+         || var1.hasPermission("misttags.admin")
+         || var1.hasPermission("misttags.*")
+         || var1.hasPermission("*");
+   }
 
-    private record Holder(MenuTarget target) implements InventoryHolder {
-        @Override
-        public Inventory getInventory() {
-            return null;
-        }
-    }
+   private record Holder(TagManageMenu.MenuTarget target) implements InventoryHolder {
+      public Inventory getInventory() {
+         return null;
+      }
+   }
+
+   private record MenuTarget(UUID uuid, String name) {
+   }
 }

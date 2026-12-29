@@ -4,6 +4,8 @@ import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.IllegalPluginAccessException;
+import java.lang.reflect.InvocationTargetException;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.lang.reflect.Method;
@@ -20,10 +22,19 @@ public final class MistTagsScheduler {
         void cancel();
     }
 
-    private final MistTags plugin;
+    private final Plugin plugin;
     private final boolean foliaLike;
 
-    public MistTagsScheduler(MistTags plugin) {
+    static boolean isFoliaServer() {
+        try {
+            Class.forName("io.papermc.paper.threadedregions.RegionizedServer", false, Bukkit.class.getClassLoader());
+            return true;
+        } catch (ClassNotFoundException ignored) {
+            return false;
+        }
+    }
+
+    public MistTagsScheduler(Plugin plugin) {
         this.plugin = plugin;
         this.foliaLike = hasMethod(Bukkit.class, "getGlobalRegionScheduler");
     }
@@ -100,10 +111,15 @@ public final class MistTagsScheduler {
     }
 
     public void runForSender(CommandSender sender, Runnable task) {
-        if (sender instanceof Player player) {
-            runForPlayer(player, task);
-        } else {
-            runGlobalNow(task);
+        if (!plugin.isEnabled()) return;
+        try {
+            if (sender instanceof Player player) {
+                runForPlayer(player, task);
+            } else {
+                runGlobalNow(task);
+            }
+        } catch (IllegalPluginAccessException failure) {
+            if (plugin.isEnabled()) throw failure;
         }
     }
 
@@ -160,6 +176,9 @@ public final class MistTagsScheduler {
             Method m = target.getClass().getMethod(method, types);
             m.setAccessible(true);
             return m.invoke(target, args);
+        } catch (InvocationTargetException e) {
+            if (e.getCause() instanceof IllegalPluginAccessException && !plugin.isEnabled()) return null;
+            throw new IllegalStateException("Scheduler call failed: " + method, e.getCause());
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("Scheduler reflection failed: " + method, e);
         }

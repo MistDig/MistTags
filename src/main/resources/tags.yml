@@ -1,0 +1,3 @@
+# IDs must be unique lowercase letters, digits, underscores or hyphens.
+# Blank permission allows every player with misttags.tags to select a preset.
+tags: {}

@@ -1,5 +1,10 @@
 package com.mistdig.misttags;
 
+import com.mistdig.misttags.tags.PlayerTagData;
+import com.mistdig.misttags.format.MiniMessageSanitizer;
+import com.mistdig.misttags.format.TagColorUtil;
+import com.mistdig.misttags.format.TagSpacingUtil;
+
 import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -7,46 +12,37 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
 
-/**
- * Bukkit-compatible chat formatting for players who have an active MistTags tag. Registered
- * whenever display.chat-format is true, in both standalone and tab display mode (see
- * DisplayManager#enable) -- players without an active tag are left alone so whatever other
- * chat plugin/format is in use keeps handling them.
- *
- * Runs at HIGHEST priority (not the default NORMAL) so an active /mt addprefix/addsuffix tag
- * reliably overrides other chat-formatting plugins instead of losing a race against
- * whichever one happens to run last.
- */
 public class ChatListener implements Listener {
+   private final MistTagsRuntime plugin;
 
-    private final MistTags plugin;
+   public ChatListener(MistTagsRuntime var1) {
+      this.plugin = var1;
+   }
 
-    public ChatListener(MistTags plugin) {
-        this.plugin = plugin;
-    }
+   @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+   public void onChat(AsyncPlayerChatEvent var1) {
+      Player var2 = var1.getPlayer();
+      PlayerTagData var3 = this.plugin.getData(var2.getUniqueId());
+      String var4 = this.plugin.effectiveTag(var3, true);
+      String var5 = this.plugin.effectiveTag(var3, false);
+      if (var4 != null || var5 != null) {
+         String var6 = TagSpacingUtil.prefix(this.renderStored(var4));
+         String var7 = TagSpacingUtil.suffix(this.renderStored(var5));
+         ChatColor var8 = TagColorUtil.deriveLastColor(this.renderRaw(var4));
+         String var9 = (var8 == null ? "" : var8.toString()) + "%1$s";
+         var1.setFormat(this.escapeFormat(var6 + var9 + var7 + ChatColor.RESET + ": %2$s"));
+      }
+   }
 
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-    public void onChat(AsyncPlayerChatEvent event) {
-        Player player = event.getPlayer();
-        PlayerTagData data = plugin.getData(player.getUniqueId());
-        if (data == null || data.isEmpty()) return;
+   private String renderStored(String var1) {
+      return MiniMessageSanitizer.toLegacy(this.renderRaw(var1));
+   }
 
-        String prefix = TagSpacingUtil.prefix(renderStored(data.getPrefix()));
-        String suffix = TagSpacingUtil.suffix(renderStored(data.getSuffix()));
-        ChatColor nameColor = TagColorUtil.deriveLastColor(renderRaw(data.getPrefix()));
-        String coloredName = (nameColor == null ? "" : nameColor.toString()) + "%1$s";
-        event.setFormat(escapeFormat(prefix + coloredName + suffix + ChatColor.RESET + ": %2$s"));
-    }
+   private String renderRaw(String var1) {
+      return this.plugin.renderStoredRaw(var1);
+   }
 
-    private String renderStored(String stored) {
-        return MiniMessageSanitizer.toLegacy(renderRaw(stored));
-    }
-
-    private String renderRaw(String stored) {
-        return plugin.renderStoredRaw(stored);
-    }
-
-    private String escapeFormat(String value) {
-        return value.replace("%", "%%").replace("%%1$s", "%1$s").replace("%%2$s", "%2$s");
-    }
+   private String escapeFormat(String var1) {
+      return var1.replace("%", "%%").replace("%%1$s", "%1$s").replace("%%2$s", "%2$s");
+   }
 }

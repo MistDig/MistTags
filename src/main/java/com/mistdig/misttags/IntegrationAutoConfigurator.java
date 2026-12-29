@@ -1,158 +1,186 @@
 package com.mistdig.misttags;
 
-import org.bukkit.Bukkit;
-import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.configuration.file.YamlConfiguration;
-
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.Set;
+import org.bukkit.Bukkit;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.file.YamlConfiguration;
 
 public final class IntegrationAutoConfigurator {
+   private static final String DISPLAY_PREFIX = "%misttags_display_prefix%";
+   private static final String DISPLAY_SUFFIX = "%misttags_display_suffix%";
+   private static final Set<String> TAB_FIELDS = Set.of("tabprefix", "tagprefix", "tabsuffix", "tagsuffix");
+   private final MistTagsRuntime plugin;
 
-    private static final String DISPLAY_PREFIX = "%misttags_display_prefix%";
-    private static final String DISPLAY_SUFFIX = "%misttags_display_suffix%";
-    private static final Set<String> TAB_FIELDS = Set.of("tabprefix", "tagprefix", "tabsuffix", "tagsuffix");
+   public IntegrationAutoConfigurator(MistTagsRuntime var1) {
+      this.plugin = var1;
+   }
 
-    private final MistTags plugin;
+   public boolean configureDetectedIntegrations() {
+      if (!this.plugin.getConfig().getBoolean("integrations.auto-configure", false)) {
+         return false;
+      } else if (!this.isPluginPresent("PlaceholderAPI")) {
+         this.plugin.getLogger().warning("Integration auto-config skipped: PlaceholderAPI is required for TAB/LPC placeholders.");
+         return false;
+      } else {
+         boolean var1 = false;
+         if (this.plugin.getConfig().getBoolean("integrations.tab.enabled", true) && this.isPluginPresent("TAB")) {
+            var1 |= this.configureTab();
+         }
 
-    public IntegrationAutoConfigurator(MistTags plugin) {
-        this.plugin = plugin;
-    }
+         if (this.plugin.getConfig().getBoolean("integrations.lpc.enabled", true) && this.isPluginPresent("LPC")) {
+            var1 |= this.configureLpc();
+         }
 
-    public boolean configureDetectedIntegrations() {
-        if (!plugin.getConfig().getBoolean("integrations.auto-configure", true)) return false;
-        if (!isPluginPresent("PlaceholderAPI")) {
-            plugin.getLogger().warning("Integration auto-config skipped: PlaceholderAPI is required for TAB/LPC placeholders.");
+         if (var1 && this.plugin.getConfig().getBoolean("integrations.auto-reload", true)) {
+            this.plugin.getScheduler().runGlobalDelayed(this::reloadDetectedIntegrations, 60L);
+         }
+
+         return var1;
+      }
+   }
+
+   private boolean configureTab() {
+      File var1 = new File("plugins/TAB/groups.yml");
+      if (!var1.isFile()) {
+         this.plugin.getLogger().warning("TAB detected, but plugins/TAB/groups.yml was not found. TAB auto-config skipped.");
+         return false;
+      } else {
+         YamlConfiguration var2 = YamlConfiguration.loadConfiguration(var1);
+         boolean var3 = false;
+         ConfigurationSection var4 = var2.getConfigurationSection("_DEFAULT_");
+         if (var4 == null) {
+            var4 = var2.createSection("_DEFAULT_");
+         }
+
+         var3 |= this.setIfDifferent(var4, "tabprefix", "%misttags_display_prefix%");
+         var3 |= this.setIfDifferent(var4, "tagprefix", "%misttags_display_prefix%");
+         var3 |= this.setIfDifferent(var4, "tabsuffix", "%misttags_display_suffix%");
+         var3 |= this.setIfDifferent(var4, "tagsuffix", "%misttags_display_suffix%");
+
+         for (String var6 : var2.getKeys(false)) {
+            if (!"_DEFAULT_".equalsIgnoreCase(var6)) {
+               ConfigurationSection var7 = var2.getConfigurationSection(var6);
+               if (var7 != null) {
+                  var3 |= this.configureTabSection(var7);
+               }
+            }
+         }
+
+         if (!var3) {
             return false;
-        }
+         } else {
+            try {
+               this.backupOnce(var1);
+               var2.save(var1);
+               this.plugin.getLogger().info("TAB groups.yml auto-configured with MistTags smart placeholders.");
+               return true;
+            } catch (IOException var8) {
+               this.plugin.getLogger().warning("Could not auto-configure TAB groups.yml: " + var8.getMessage());
+               return false;
+            }
+         }
+      }
+   }
 
-        boolean changed = false;
-        if (plugin.getConfig().getBoolean("integrations.tab.enabled", true) && isPluginPresent("TAB")) {
-            changed |= configureTab();
-        }
-        if (plugin.getConfig().getBoolean("integrations.lpc.enabled", true) && isPluginPresent("LPC")) {
-            changed |= configureLpc();
-        }
+   private boolean configureTabSection(ConfigurationSection var1) {
+      boolean var2 = false;
+      boolean var3 = TAB_FIELDS.stream().anyMatch(var1::contains);
+      if (var3) {
+         var2 |= this.setIfDifferent(var1, "tabprefix", "%misttags_display_prefix%");
+         var2 |= this.setIfDifferent(var1, "tagprefix", "%misttags_display_prefix%");
+         var2 |= this.setIfDifferent(var1, "tabsuffix", "%misttags_display_suffix%");
+         var2 |= this.setIfDifferent(var1, "tagsuffix", "%misttags_display_suffix%");
+      }
 
-        if (changed && plugin.getConfig().getBoolean("integrations.auto-reload", true)) {
-            plugin.getScheduler().runGlobalDelayed(this::reloadDetectedIntegrations, 60L);
-        }
-        return changed;
-    }
+      for (String var5 : var1.getKeys(false)) {
+         ConfigurationSection var6 = var1.getConfigurationSection(var5);
+         if (var6 != null) {
+            var2 |= this.configureTabSection(var6);
+         }
+      }
 
-    private boolean configureTab() {
-        File file = new File("plugins/TAB/groups.yml");
-        if (!file.isFile()) {
-            plugin.getLogger().warning("TAB detected, but plugins/TAB/groups.yml was not found. TAB auto-config skipped.");
+      return var2;
+   }
+
+   private boolean configureLpc() {
+      File var1 = new File("plugins/LPC/config.yml");
+      if (!var1.isFile()) {
+         this.plugin.getLogger().warning("LPC detected, but plugins/LPC/config.yml was not found. LPC auto-config skipped.");
+         return false;
+      } else {
+         YamlConfiguration var2 = YamlConfiguration.loadConfiguration(var1);
+         String var3 = "%misttags_display_prefix%{name}%misttags_display_suffix%<dark_gray> »<reset> {message}";
+         boolean var4 = this.setIfDifferent(var2, "chat-format", var3);
+         var4 |= this.configureLpcFormatSection(var2.getConfigurationSection("group-formats"));
+         var4 |= this.configureLpcFormatSection(var2.getConfigurationSection("track-formats"));
+         if (!var4) {
             return false;
-        }
+         } else {
+            try {
+               this.backupOnce(var1);
+               var2.save(var1);
+               this.plugin.getLogger().info("LPC config.yml auto-configured with MistTags smart placeholders.");
+               return true;
+            } catch (IOException var6) {
+               this.plugin.getLogger().warning("Could not auto-configure LPC config.yml: " + var6.getMessage());
+               return false;
+            }
+         }
+      }
+   }
 
-        YamlConfiguration cfg = YamlConfiguration.loadConfiguration(file);
-        boolean changed = false;
-        ConfigurationSection defaults = cfg.getConfigurationSection("_DEFAULT_");
-        if (defaults == null) defaults = cfg.createSection("_DEFAULT_");
-        changed |= setIfDifferent(defaults, "tabprefix", DISPLAY_PREFIX);
-        changed |= setIfDifferent(defaults, "tagprefix", DISPLAY_PREFIX);
-        changed |= setIfDifferent(defaults, "tabsuffix", DISPLAY_SUFFIX);
-        changed |= setIfDifferent(defaults, "tagsuffix", DISPLAY_SUFFIX);
+   private void reloadDetectedIntegrations() {
+      if (this.isPluginPresent("TAB")) {
+         Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "tab reload");
+      }
 
-        for (String key : cfg.getKeys(false)) {
-            if ("_DEFAULT_".equalsIgnoreCase(key)) continue;
-            ConfigurationSection section = cfg.getConfigurationSection(key);
-            if (section != null) changed |= configureTabSection(section);
-        }
+      if (this.isPluginPresent("LPC")) {
+         Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "lpc reload");
+      }
+   }
 
-        if (!changed) return false;
-        try {
-            backupOnce(file);
-            cfg.save(file);
-            plugin.getLogger().info("TAB groups.yml auto-configured with MistTags smart placeholders.");
-            return true;
-        } catch (IOException e) {
-            plugin.getLogger().warning("Could not auto-configure TAB groups.yml: " + e.getMessage());
-            return false;
-        }
-    }
+   private boolean configureLpcFormatSection(ConfigurationSection var1) {
+      if (var1 == null) {
+         return false;
+      } else {
+         boolean var2 = false;
 
-    private boolean configureTabSection(ConfigurationSection section) {
-        boolean changed = false;
-        boolean hasTabField = TAB_FIELDS.stream().anyMatch(section::contains);
-        if (hasTabField) {
-            changed |= setIfDifferent(section, "tabprefix", DISPLAY_PREFIX);
-            changed |= setIfDifferent(section, "tagprefix", DISPLAY_PREFIX);
-            changed |= setIfDifferent(section, "tabsuffix", DISPLAY_SUFFIX);
-            changed |= setIfDifferent(section, "tagsuffix", DISPLAY_SUFFIX);
-        }
-        for (String key : section.getKeys(false)) {
-            ConfigurationSection child = section.getConfigurationSection(key);
-            if (child != null) changed |= configureTabSection(child);
-        }
-        return changed;
-    }
+         for (String var4 : var1.getKeys(false)) {
+            String var5 = var1.getString(var4);
+            if (var5 != null) {
+               String var6 = var5.replace("{prefixes}", "%misttags_display_prefix%")
+                  .replace("{prefix}", "%misttags_display_prefix%")
+                  .replace("{suffixes}", "%misttags_display_suffix%")
+                  .replace("{suffix}", "%misttags_display_suffix%");
+               var2 |= this.setIfDifferent(var1, var4, var6);
+            }
+         }
 
-    private boolean configureLpc() {
-        File file = new File("plugins/LPC/config.yml");
-        if (!file.isFile()) {
-            plugin.getLogger().warning("LPC detected, but plugins/LPC/config.yml was not found. LPC auto-config skipped.");
-            return false;
-        }
+         return var2;
+      }
+   }
 
-        YamlConfiguration cfg = YamlConfiguration.loadConfiguration(file);
-        String format = DISPLAY_PREFIX + "{name}" + DISPLAY_SUFFIX + "<dark_gray> »<reset> {message}";
-        boolean changed = setIfDifferent(cfg, "chat-format", format);
-        changed |= configureLpcFormatSection(cfg.getConfigurationSection("group-formats"));
-        changed |= configureLpcFormatSection(cfg.getConfigurationSection("track-formats"));
-        if (!changed) return false;
+   private boolean setIfDifferent(ConfigurationSection var1, String var2, String var3) {
+      if (var3.equals(var1.getString(var2))) {
+         return false;
+      } else {
+         var1.set(var2, var3);
+         return true;
+      }
+   }
 
-        try {
-            backupOnce(file);
-            cfg.save(file);
-            plugin.getLogger().info("LPC config.yml auto-configured with MistTags smart placeholders.");
-            return true;
-        } catch (IOException e) {
-            plugin.getLogger().warning("Could not auto-configure LPC config.yml: " + e.getMessage());
-            return false;
-        }
-    }
+   private boolean isPluginPresent(String var1) {
+      return Bukkit.getPluginManager().getPlugin(var1) != null;
+   }
 
-    private void reloadDetectedIntegrations() {
-        if (isPluginPresent("TAB")) Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "tab reload");
-        if (isPluginPresent("LPC")) Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "lpc reload");
-    }
-
-    private boolean configureLpcFormatSection(ConfigurationSection section) {
-        if (section == null) return false;
-        boolean changed = false;
-        for (String key : section.getKeys(false)) {
-            String value = section.getString(key);
-            if (value == null) continue;
-            String updated = value
-                    .replace("{prefixes}", DISPLAY_PREFIX)
-                    .replace("{prefix}", DISPLAY_PREFIX)
-                    .replace("{suffixes}", DISPLAY_SUFFIX)
-                    .replace("{suffix}", DISPLAY_SUFFIX);
-            changed |= setIfDifferent(section, key, updated);
-        }
-        return changed;
-    }
-
-    private boolean setIfDifferent(ConfigurationSection cfg, String path, String value) {
-        if (value.equals(cfg.getString(path))) return false;
-        cfg.set(path, value);
-        return true;
-    }
-
-    private boolean isPluginPresent(String name) {
-        return Bukkit.getPluginManager().getPlugin(name) != null;
-    }
-
-    private void backupOnce(File file) throws IOException {
-        File backup = new File(file.getParentFile(), file.getName() + ".misttags-backup");
-        if (!backup.exists()) {
-            Files.copy(file.toPath(), backup.toPath(), StandardCopyOption.COPY_ATTRIBUTES);
-        }
-    }
+   private void backupOnce(File var1) throws IOException {
+      File var2 = new File(var1.getParentFile(), var1.getName() + ".misttags-backup");
+      if (!var2.exists()) {
+         Files.copy(var1.toPath(), var2.toPath(), StandardCopyOption.COPY_ATTRIBUTES);
+      }
+   }
 }

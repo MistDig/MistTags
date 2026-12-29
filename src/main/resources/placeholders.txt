@@ -1,6 +1,8 @@
 MistTags PlaceholderAPI placeholders
 
 Player tag placeholders:
+%misttags_selected_prefix_id% - Saved menu prefix ID, including while hidden by a staff tag or unavailable permission.
+%misttags_selected_suffix_id% - Saved menu suffix ID, including while hidden by a staff tag or unavailable permission.
 %misttags_prefix% - Current rendered prefix, including animation frame if animated. Adds one trailing display space when not empty.
 %misttags_suffix% - Current rendered suffix, including animation frame if animated. Adds one leading display space when not empty.
 %misttags_display_prefix% - MistTags prefix if active; otherwise LuckPerms prefix if available through PlaceholderAPI. Adds one trailing display space when not empty.

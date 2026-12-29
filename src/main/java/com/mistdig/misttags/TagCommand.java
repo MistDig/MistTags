@@ -1,5 +1,10 @@
 package com.mistdig.misttags;
 
+import com.mistdig.misttags.tags.TagType;
+import com.mistdig.misttags.tags.PlayerTagData;
+import com.mistdig.misttags.tags.AnimationSpec;
+import com.mistdig.misttags.format.MiniMessageSanitizer;
+
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.Command;
@@ -17,9 +22,9 @@ import java.util.function.Consumer;
 
 public class TagCommand implements CommandExecutor, TabCompleter {
 
-    private final MistTags plugin;
+    private final MistTagsRuntime plugin;
 
-    public TagCommand(MistTags plugin) {
+    public TagCommand(MistTagsRuntime plugin) {
         this.plugin = plugin;
     }
 
@@ -91,7 +96,7 @@ public class TagCommand implements CommandExecutor, TabCompleter {
 
         String targetName = args[0];
         String durationStr = args[1];
-        String tagValue = String.join(" ", Arrays.copyOfRange(args, 2, args.length)).trim();
+        String tagValue = MiniMessageSanitizer.toSafeString(String.join(" ", Arrays.copyOfRange(args, 2, args.length))).trim();
         AnimationSpec animationSpec = AnimationSpec.fromInput(tagValue);
         boolean isAnimation = animationSpec != null;
         String type = label.equalsIgnoreCase("addprefix") ? "prefix" : "suffix";
@@ -113,10 +118,6 @@ public class TagCommand implements CommandExecutor, TabCompleter {
                 return true;
             }
             tagValue = animationSpec.store();
-        } else {
-            // Strip any non-cosmetic MiniMessage tags (click/hover/insertion, etc.) up front
-            // so the sender gets immediate feedback rather than a silently-modified value later.
-            tagValue = MiniMessageSanitizer.toSafeString(tagValue);
         }
 
         CustomTagPolicy policy = plugin.getCustomTagPolicy();
@@ -168,20 +169,7 @@ public class TagCommand implements CommandExecutor, TabCompleter {
 
         resolveTarget(sender, targetName, target -> {
             PlayerTagData data = plugin.getOrCreate(target.getUniqueId(), targetName);
-            if (data.getLastSeen() == 0) data.setLastSeen(System.currentTimeMillis());
-            if (type.equals("prefix")) {
-                data.setPrefix(finalTagValue, expireAt);
-                if (selfService) data.setLastCustomPrefixChange(System.currentTimeMillis());
-            } else {
-                data.setSuffix(finalTagValue, expireAt);
-                if (selfService) data.setLastCustomSuffixChange(System.currentTimeMillis());
-            }
-            plugin.markDirty();
-            if (plugin.isStandaloneDisplayActive()) {
-                plugin.getDisplayManager().refresh(target.getUniqueId());
-            } else if (plugin.getDisplayManager() != null) {
-                plugin.getDisplayManager().refresh(target.getUniqueId());
-            }
+            plugin.tags().assign(data, TagType.fromLabel(type), finalTagValue, expireAt, selfService);
             plugin.getLogger().info(sender.getName() + " set " + type + " for " + targetName
                     + " to '" + finalTagValue + "' for " + durationText + ".");
             if (finalCappedNotice != null) {
@@ -227,11 +215,7 @@ public class TagCommand implements CommandExecutor, TabCompleter {
                 plugin.messages().send(sender, "no-active-tag", Map.of("player", targetName, "type", type));
                 return;
             }
-            if (type.equals("prefix")) data.clearPrefix(); else data.clearSuffix();
-            plugin.markDirty();
-            if (plugin.getDisplayManager() != null) {
-                plugin.getDisplayManager().refresh(target.getUniqueId());
-            }
+            plugin.tags().assign(data, TagType.fromLabel(type), null, 0, false);
             plugin.getLogger().info(sender.getName() + " removed " + type + " from " + targetName + ".");
             plugin.messages().send(sender, "removed-tag", Map.of("player", targetName, "type", type));
         });

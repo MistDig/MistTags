@@ -1,187 +1,170 @@
 package com.mistdig.misttags;
 
-import org.bukkit.entity.Player;
-
 import java.lang.reflect.Method;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import org.bukkit.entity.Player;
 
-/**
- * Pushes prefixes/suffixes into TAB's own API when display.mode resolves to DisplayMode.TAB
- * (explicit "tab", or "auto" when TAB is installed -- see MistTags#resolveDisplayMode).
- *
- * By default this preserves whatever TAB already computed for a player (e.g. from TAB's
- * own config referencing %luckperms_prefix%, or a group-based tag) until that player has
- * an active MistTags prefix/suffix. Once staff sets a MistTags tag, that tag overrides the
- * matching TAB/LuckPerms value for that player only. Set display.tab-active-tag-behavior
- * to "combine" if you want TAB/LuckPerms + MistTags shown together instead.
- *
- * The "read TAB's current value" step relies on TAB's Property API (TabPlayer#getProperty /
- * Property#getCurrentRawValue), reached via reflection since TAB isn't a compile-time
- * dependency. TAB's internal API surface has shifted across versions, so this is
- * intentionally defensive: if the expected methods aren't found, MistTags just falls back
- * to plain overwrite (the previous behavior) instead of failing to load or spamming errors.
- */
 public class TabBridge {
+   private final MistTagsRuntime plugin;
+   private Object api;
+   private Method getTabPlayer;
+   private Object nameTagManager;
+   private Object tabListFormatManager;
+   private Method nameTagPrefix;
+   private Method nameTagSuffix;
+   private Method tabListPrefix;
+   private Method tabListSuffix;
+   private Method getProperty;
+   private Method getCurrentRawValue;
+   private boolean available;
+   private boolean canReadForeignValue;
+   private final Map<String, String> foreignBaseCache = new ConcurrentHashMap<>();
 
-    private final MistTags plugin;
-    private Object api;
-    private Method getTabPlayer;
-    private Object nameTagManager;
-    private Object tabListFormatManager;
-    private Method nameTagPrefix;
-    private Method nameTagSuffix;
-    private Method tabListPrefix;
-    private Method tabListSuffix;
-    private Method getProperty;        // TabPlayer#getProperty(String)
-    private Method getCurrentRawValue; // Property#getCurrentRawValue()
-    private boolean available;
-    private boolean canReadForeignValue;
+   public TabBridge(MistTagsRuntime var1) {
+      this.plugin = var1;
+      this.available = this.bind();
+   }
 
-    // Each player's TAB-computed prefix/suffix from BEFORE MistTags ever touched them,
-    // captured once per property per player so repeated applies always combine with that
-    // original TAB-side value instead of compounding on top of MistTags' own previous
-    // injection. Cleared on quit/disable by DisplayManager via clearCache().
-    private final Map<String, String> foreignBaseCache = new ConcurrentHashMap<>();
+   public boolean isAvailable() {
+      return this.available;
+   }
 
-    public TabBridge(MistTags plugin) {
-        this.plugin = plugin;
-        available = bind();
-    }
-
-    public boolean isAvailable() {
-        return available;
-    }
-
-    public void apply(Player player, String prefix, String suffix) {
-        if (!available) return;
-        try {
-            Object tabPlayer = getTabPlayer.invoke(api, player.getUniqueId());
-            if (tabPlayer == null) return;
-
-            String behavior = plugin.getConfig().getString("display.tab-active-tag-behavior", "override");
-            boolean combine = behavior.equalsIgnoreCase("combine");
-            boolean misttagsFirst = "misttags-first"
-                    .equalsIgnoreCase(plugin.getConfig().getString("display.tab-combine-order", "existing-first"));
-            String separator = plugin.getConfig().getString("display.tab-combine-separator", " ");
-
-            if (nameTagManager != null) {
-                String combinedPrefix = combine(tabPlayer, player.getUniqueId(), "tagprefix", prefix, combine, misttagsFirst, separator);
-                String combinedSuffix = combine(tabPlayer, player.getUniqueId(), "tagsuffix", suffix, combine, misttagsFirst, separator);
-                nameTagPrefix.invoke(nameTagManager, tabPlayer, combinedPrefix);
-                nameTagSuffix.invoke(nameTagManager, tabPlayer, combinedSuffix);
+   public void apply(Player var1, String var2, String var3) {
+      if (this.available) {
+         try {
+            Object var4 = this.getTabPlayer.invoke(this.api, var1.getUniqueId());
+            if (var4 == null) {
+               return;
             }
-            if (tabListFormatManager != null) {
-                String combinedPrefix = combine(tabPlayer, player.getUniqueId(), "tabprefix", prefix, combine, misttagsFirst, separator);
-                String combinedSuffix = combine(tabPlayer, player.getUniqueId(), "tabsuffix", suffix, combine, misttagsFirst, separator);
-                tabListPrefix.invoke(tabListFormatManager, tabPlayer, combinedPrefix);
-                tabListSuffix.invoke(tabListFormatManager, tabPlayer, combinedSuffix);
+
+            String var5 = this.plugin.getConfig().getString("display.tab-active-tag-behavior", "override");
+            boolean var6 = var5.equalsIgnoreCase("combine");
+            boolean var7 = "misttags-first".equalsIgnoreCase(this.plugin.getConfig().getString("display.tab-combine-order", "existing-first"));
+            String var8 = this.plugin.getConfig().getString("display.tab-combine-separator", " ");
+            if (this.nameTagManager != null) {
+               String var9 = this.combine(var4, var1.getUniqueId(), "tagprefix", var2, var6, var7, var8);
+               String var10 = this.combine(var4, var1.getUniqueId(), "tagsuffix", var3, var6, var7, var8);
+               this.nameTagPrefix.invoke(this.nameTagManager, var4, var9);
+               this.nameTagSuffix.invoke(this.nameTagManager, var4, var10);
             }
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            available = false;
-            plugin.getLogger().warning("TAB integration failed and was disabled: " + e.getMessage());
-        }
-    }
 
-    public void clear(Player player) {
-        apply(player, "", "");
-    }
+            if (this.tabListFormatManager != null) {
+               String var12 = this.combine(var4, var1.getUniqueId(), "tabprefix", var2, var6, var7, var8);
+               String var13 = this.combine(var4, var1.getUniqueId(), "tabsuffix", var3, var6, var7, var8);
+               this.tabListPrefix.invoke(this.tabListFormatManager, var4, var12);
+               this.tabListSuffix.invoke(this.tabListFormatManager, var4, var13);
+            }
+         } catch (RuntimeException | ReflectiveOperationException var11) {
+            this.available = false;
+            this.plugin.getLogger().warning("TAB integration failed and was disabled: " + var11.getMessage());
+         }
+      }
+   }
 
-    /** Drops the cached "foreign base" for a player so a future apply() re-reads TAB's current value fresh. */
-    public void clearCache(UUID uuid) {
-        String prefix = uuid.toString() + ":";
-        foreignBaseCache.keySet().removeIf(key -> key.startsWith(prefix));
-    }
+   public void clear(Player var1) {
+      this.apply(var1, "", "");
+   }
 
-    private String combine(Object tabPlayer, UUID uuid, String propertyName, String misttagsValue,
-                           boolean combine, boolean misttagsFirst, String separator) {
-        if (!canReadForeignValue) return misttagsValue;
+   public void clearCache(UUID var1) {
+      String var2 = var1.toString() + ":";
+      this.foreignBaseCache.keySet().removeIf(var1x -> var1x.startsWith(var2));
+   }
 
-        String base = foreignBaseCache.computeIfAbsent(uuid + ":" + propertyName,
-                k -> readCurrentRawValue(tabPlayer, propertyName));
+   private String combine(Object var1, UUID var2, String var3, String var4, boolean var5, boolean var6, String var7) {
+      if (!this.canReadForeignValue) {
+         return var4;
+      } else {
+         String var8 = this.foreignBaseCache.computeIfAbsent(var2 + ":" + var3, var3x -> this.readCurrentRawValue(var1, var3));
+         if (!var5) {
+            return var4.isEmpty() ? var8 : var4;
+         } else if (var8.isEmpty()) {
+            return var4;
+         } else if (var4.isEmpty()) {
+            return var8;
+         } else {
+            return var6 ? var4 + var7 + var8 : var8 + var7 + var4;
+         }
+      }
+   }
 
-        if (!combine) {
-            return misttagsValue.isEmpty() ? base : misttagsValue;
-        }
-
-        if (base.isEmpty()) return misttagsValue;
-        if (misttagsValue.isEmpty()) return base;
-        return misttagsFirst ? (misttagsValue + separator + base) : (base + separator + misttagsValue);
-    }
-
-    private String readCurrentRawValue(Object tabPlayer, String propertyName) {
-        try {
-            Object property = getProperty.invoke(tabPlayer, propertyName);
-            if (property == null) return "";
-            Object raw = getCurrentRawValue.invoke(property);
-            return raw == null ? "" : raw.toString();
-        } catch (ReflectiveOperationException | RuntimeException e) {
+   private String readCurrentRawValue(Object var1, String var2) {
+      try {
+         Object var3 = this.getProperty.invoke(var1, var2);
+         if (var3 == null) {
             return "";
-        }
-    }
+         } else {
+            Object var4 = this.getCurrentRawValue.invoke(var3);
+            return var4 == null ? "" : var4.toString();
+         }
+      } catch (RuntimeException | ReflectiveOperationException var5) {
+         return "";
+      }
+   }
 
-    private boolean bind() {
-        try {
-            Class<?> tabApiClass = Class.forName("me.neznamy.tab.api.TabAPI");
-            api = tabApiClass.getMethod("getInstance").invoke(null);
-            getTabPlayer = tabApiClass.getMethod("getPlayer", UUID.class);
-            nameTagManager = invokeOptional(api, "getNameTagManager");
-            tabListFormatManager = invokeOptional(api, "getTabListFormatManager");
+   private boolean bind() {
+      try {
+         Class var1 = Class.forName("me.neznamy.tab.api.TabAPI");
+         this.api = var1.getMethod("getInstance").invoke(null);
+         this.getTabPlayer = var1.getMethod("getPlayer", UUID.class);
+         this.nameTagManager = this.invokeOptional(this.api, "getNameTagManager");
+         this.tabListFormatManager = this.invokeOptional(this.api, "getTabListFormatManager");
+         Class var2 = Class.forName("me.neznamy.tab.api.TabPlayer");
+         if (this.nameTagManager != null) {
+            this.nameTagPrefix = this.nameTagManager.getClass().getMethod("setPrefix", var2, String.class);
+            this.nameTagSuffix = this.nameTagManager.getClass().getMethod("setSuffix", var2, String.class);
+         }
 
-            Class<?> tabPlayerClass = Class.forName("me.neznamy.tab.api.TabPlayer");
-            if (nameTagManager != null) {
-                nameTagPrefix = nameTagManager.getClass().getMethod("setPrefix", tabPlayerClass, String.class);
-                nameTagSuffix = nameTagManager.getClass().getMethod("setSuffix", tabPlayerClass, String.class);
-            }
-            if (tabListFormatManager != null) {
-                tabListPrefix = tabListFormatManager.getClass().getMethod("setPrefix", tabPlayerClass, String.class);
-                tabListSuffix = tabListFormatManager.getClass().getMethod("setSuffix", tabPlayerClass, String.class);
-            }
+         if (this.tabListFormatManager != null) {
+            this.tabListPrefix = this.tabListFormatManager.getClass().getMethod("setPrefix", var2, String.class);
+            this.tabListSuffix = this.tabListFormatManager.getClass().getMethod("setSuffix", var2, String.class);
+         }
 
-            bindForeignValueReader(tabPlayerClass);
+         this.bindForeignValueReader(var2);
+         boolean var3 = this.nameTagManager != null || this.tabListFormatManager != null;
+         if (var3) {
+            this.plugin
+               .getLogger()
+               .info(
+                  "TAB integration active: MistTags will push prefixes/suffixes into TAB"
+                     + (
+                        this.canReadForeignValue
+                           ? " (combining with TAB's existing value)."
+                           : " (plain overwrite -- couldn't hook TAB's Property API to read its existing value on this TAB version)."
+                     )
+               );
+         }
 
-            boolean ok = nameTagManager != null || tabListFormatManager != null;
-            if (ok) {
-                plugin.getLogger().info("TAB integration active: MistTags will push prefixes/suffixes into TAB"
-                        + (canReadForeignValue ? " (combining with TAB's existing value)." : " (plain overwrite -- "
-                        + "couldn't hook TAB's Property API to read its existing value on this TAB version)."));
-            }
-            return ok;
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            plugin.getLogger().warning("TAB was detected, but its API could not be hooked: " + e.getMessage());
-            return false;
-        }
-    }
+         return var3;
+      } catch (RuntimeException | ReflectiveOperationException var4) {
+         this.plugin.getLogger().warning("TAB was detected, but its API could not be hooked: " + var4.getMessage());
+         return false;
+      }
+   }
 
-    /**
-     * Best-effort hook into TAB's Property API so apply() can read what TAB already had
-     * before MistTags sets anything. Deliberately non-fatal: if TAB's version doesn't expose
-     * these methods under these names, canReadForeignValue just stays false and apply()
-     * falls back to plain overwrite instead of the whole integration breaking.
-     */
-    private void bindForeignValueReader(Class<?> tabPlayerClass) {
-        try {
-            getProperty = tabPlayerClass.getMethod("getProperty", String.class);
-            Class<?> propertyClass = Class.forName("me.neznamy.tab.api.Property");
-            getCurrentRawValue = propertyClass.getMethod("getCurrentRawValue");
-            canReadForeignValue = true;
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            canReadForeignValue = false;
-            plugin.getLogger().info("TAB integration: couldn't hook TAB's Property API on this TAB version, "
-                    + "so MistTags can't read TAB/LuckPerms' existing prefix/suffix before applying its own. "
-                    + "Players with active MistTags will still be overridden, but players without active "
-                    + "MistTags may not preserve TAB's current value through this bridge. Consider "
-                    + "display.mode: placeholder-only if that's undesirable.");
-        }
-    }
+   private void bindForeignValueReader(Class<?> var1) {
+      try {
+         this.getProperty = var1.getMethod("getProperty", String.class);
+         Class var2 = Class.forName("me.neznamy.tab.api.Property");
+         this.getCurrentRawValue = var2.getMethod("getCurrentRawValue");
+         this.canReadForeignValue = true;
+      } catch (RuntimeException | ReflectiveOperationException var3) {
+         this.canReadForeignValue = false;
+         this.plugin
+            .getLogger()
+            .info(
+               "TAB integration: couldn't hook TAB's Property API on this TAB version, so MistTags can't read TAB/LuckPerms' existing prefix/suffix before applying its own. Players with active MistTags will still be overridden, but players without active MistTags may not preserve TAB's current value through this bridge. Consider display.mode: placeholder-only if that's undesirable."
+            );
+      }
+   }
 
-    private Object invokeOptional(Object target, String methodName) {
-        try {
-            Method method = target.getClass().getMethod(methodName);
-            return method.invoke(target);
-        } catch (ReflectiveOperationException | RuntimeException ignored) {
-            return null;
-        }
-    }
+   private Object invokeOptional(Object var1, String var2) {
+      try {
+         Method var3 = var1.getClass().getMethod(var2);
+         return var3.invoke(var1);
+      } catch (RuntimeException | ReflectiveOperationException var4) {
+         return null;
+      }
+   }
 }

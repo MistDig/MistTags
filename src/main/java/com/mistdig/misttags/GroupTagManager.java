@@ -1,101 +1,100 @@
 package com.mistdig.misttags;
 
-import me.clip.placeholderapi.PlaceholderAPI;
-import org.bukkit.Bukkit;
-import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.configuration.file.FileConfiguration;
-import org.bukkit.configuration.file.YamlConfiguration;
-import org.bukkit.entity.Player;
-
 import java.io.File;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import me.clip.placeholderapi.PlaceholderAPI;
+import org.bukkit.Bukkit;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Player;
 
-/**
- * Per-permission-group fallback prefixes/suffixes, resolved by MistTags itself instead of
- * left as raw PlaceholderAPI/LuckPerms text. See groups.yml for why that distinction matters:
- * an animated group tag defined here always comes back as finished text, so it renders
- * correctly wherever %misttags_display_prefix%/%misttags_display_suffix% end up (chat
- * included), unlike TAB's own %animation:name% syntax pasted into a LuckPerms prefix meta
- * value, which only TAB's own renderer understands.
- */
 public class GroupTagManager {
+   private final MistTagsRuntime plugin;
+   private final Map<String, String> prefixes = new LinkedHashMap<>();
+   private final Map<String, String> suffixes = new LinkedHashMap<>();
 
-    private final MistTags plugin;
-    private final Map<String, String> prefixes = new LinkedHashMap<>();
-    private final Map<String, String> suffixes = new LinkedHashMap<>();
+   public GroupTagManager(MistTagsRuntime var1) {
+      this.plugin = var1;
+   }
 
-    public GroupTagManager(MistTags plugin) {
-        this.plugin = plugin;
-    }
+   public void load() {
+      this.prefixes.clear();
+      this.suffixes.clear();
+      File var1 = new File(this.plugin.getDataFolder(), "groups.yml");
+      if (!var1.exists()) {
+         this.plugin.saveResource("groups.yml", false);
+      }
 
-    public void load() {
-        prefixes.clear();
-        suffixes.clear();
-        File file = new File(plugin.getDataFolder(), "groups.yml");
-        if (!file.exists()) plugin.saveResource("groups.yml", false);
+      YamlConfiguration var2 = YamlConfiguration.loadConfiguration(var1);
+      ConfigurationSection var3 = var2.getConfigurationSection("groups");
+      if (var3 != null) {
+         for (String var5 : var3.getKeys(false)) {
+            String var6 = var5.toLowerCase(Locale.ROOT);
+            String var7 = var3.getString(var5 + ".prefix", "");
+            String var8 = var3.getString(var5 + ".suffix", "");
+            if (var7 != null && !var7.isBlank()) {
+               this.prefixes.put(var6, var7);
+            }
 
-        FileConfiguration cfg = YamlConfiguration.loadConfiguration(file);
-        ConfigurationSection section = cfg.getConfigurationSection("groups");
-        if (section == null) return;
+            if (var8 != null && !var8.isBlank()) {
+               this.suffixes.put(var6, var8);
+            }
+         }
 
-        for (String group : section.getKeys(false)) {
-            String key = group.toLowerCase(Locale.ROOT);
-            String prefix = section.getString(group + ".prefix", "");
-            String suffix = section.getString(group + ".suffix", "");
-            if (prefix != null && !prefix.isBlank()) prefixes.put(key, prefix);
-            if (suffix != null && !suffix.isBlank()) suffixes.put(key, suffix);
-        }
-        plugin.getLogger().info("Loaded " + prefixes.size() + " group prefix(es) and "
-                + suffixes.size() + " group suffix(es) from groups.yml.");
-    }
+         this.plugin
+            .getLogger()
+            .info("Loaded " + this.prefixes.size() + " group prefix(es) and " + this.suffixes.size() + " group suffix(es) from groups.yml.");
+      }
+   }
 
-    public String getPrefix(Player player) {
-        String stored = lookup(player, prefixes);
-        return stored == null ? null : render(player, stored);
-    }
+   public String getPrefix(Player var1) {
+      String var2 = this.lookup(var1, this.prefixes);
+      return var2 == null ? null : this.render(var1, var2);
+   }
 
-    public String getSuffix(Player player) {
-        String stored = lookup(player, suffixes);
-        return stored == null ? null : render(player, stored);
-    }
+   public String getSuffix(Player var1) {
+      String var2 = this.lookup(var1, this.suffixes);
+      return var2 == null ? null : this.render(var1, var2);
+   }
 
-    private String lookup(Player player, Map<String, String> byGroup) {
-        if (byGroup.isEmpty()) return null;
-        String group = primaryGroup(player);
-        return group == null ? null : byGroup.get(group);
-    }
+   private String lookup(Player var1, Map<String, String> var2) {
+      if (var2.isEmpty()) {
+         return null;
+      } else {
+         String var3 = this.primaryGroup(var1);
+         return var3 == null ? null : (String)var2.get(var3);
+      }
+   }
 
-    // AnimationSpec (used by MistTags#renderStoredRaw for player custom tags too, not just
-    // groups.yml) requires "anim:" to be the literal start of the value -- not worth relaxing
-    // that shared contract just for this. So a groups.yml value can lead with arbitrary badge
-    // text before an "anim:<name>" reference, e.g. "%tick_linked%anim:sovereign": the badge
-    // portion is split off and resolved here, the "anim:..." remainder goes to MistTags' own
-    // renderer as usual, and the combined result gets one PlaceholderAPI pass so any
-    // placeholder in either half -- a Discord-link checkmark, anything -- comes back as
-    // finished text, same as every other %misttags_display_prefix%/suffix% consumer expects.
-    private String render(Player player, String stored) {
-        int animAt = stored.toLowerCase(Locale.ROOT).indexOf("anim:");
-        String badge = animAt > 0 ? stored.substring(0, animAt) : "";
-        String remainder = animAt >= 0 ? stored.substring(animAt) : stored;
-        String combined = badge + plugin.renderStoredRaw(remainder);
-        return resolvePlaceholders(player, combined);
-    }
+   private String render(Player var1, String var2) {
+      int var3 = var2.toLowerCase(Locale.ROOT).indexOf("anim:");
+      String var4 = var3 > 0 ? var2.substring(0, var3) : "";
+      String var5 = var3 >= 0 ? var2.substring(var3) : var2;
+      String var6 = var4 + this.plugin.renderStoredRaw(var5);
+      return this.resolvePlaceholders(var1, var6);
+   }
 
-    private String resolvePlaceholders(Player player, String input) {
-        if (input == null || input.isEmpty()) return input;
-        if (Bukkit.getPluginManager().getPlugin("PlaceholderAPI") == null) return input;
-        String resolved = PlaceholderAPI.setPlaceholders(player, input);
-        return resolved == null ? input : resolved;
-    }
+   private String resolvePlaceholders(Player var1, String var2) {
+      if (var2 != null && !var2.isEmpty()) {
+         if (Bukkit.getPluginManager().getPlugin("PlaceholderAPI") == null) {
+            return var2;
+         } else {
+            String var3 = PlaceholderAPI.setPlaceholders(var1, var2);
+            return var3 == null ? var2 : var3;
+         }
+      } else {
+         return var2;
+      }
+   }
 
-    private String primaryGroup(Player player) {
-        if (Bukkit.getPluginManager().getPlugin("PlaceholderAPI") == null) return null;
-        String group = PlaceholderAPI.setPlaceholders(player, "%luckperms_primary_group_name%");
-        if (group == null || group.isBlank() || group.equalsIgnoreCase("%luckperms_primary_group_name%")) {
-            return null;
-        }
-        return group.toLowerCase(Locale.ROOT);
-    }
+   private String primaryGroup(Player var1) {
+      if (Bukkit.getPluginManager().getPlugin("PlaceholderAPI") == null) {
+         return null;
+      } else {
+         String var2 = PlaceholderAPI.setPlaceholders(var1, "%luckperms_primary_group_name%");
+         return var2 != null && !var2.isBlank() && !var2.equalsIgnoreCase("%luckperms_primary_group_name%") ? var2.toLowerCase(Locale.ROOT) : null;
+      }
+   }
 }

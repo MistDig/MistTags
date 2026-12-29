@@ -25,7 +25,7 @@ MistTags creates its files in `plugins/MistTags`.
 
 ```yaml
 integrations:
-  auto-configure: true
+  auto-configure: false
   auto-reload: true
   tab:
     enabled: true

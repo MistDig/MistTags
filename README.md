@@ -1,33 +1,26 @@
-# MistTags 2.4.3 Beta
+# MistTags 2.5.1 Beta
 
 MistTags is a lightweight prefix/suffix plugin for staff-controlled temporary and permanent tags.
 
 Documentation: https://mistdig.github.io/MistTags/
 
-## Compatibility
+## Builds
 
-This compatibility build targets Java 17 and the Spigot/Bukkit 1.19 API, while using reflection for Paper/Folia scheduler features when they exist.
+| JAR | Server platform |
+| --- | --- |
+| `MistTags-2.5.1-beta-standard.jar` | Bukkit, Spigot, Paper, and Purpur |
+| `MistTags-2.5.1-beta-folia.jar` | Folia |
 
-Expected loaders:
-- Bukkit
-- Spigot
-- Paper
-- Purpur
-- Folia
+Install one JAR. Both target Java 17 bytecode and Bukkit API 1.19. Use the Java runtime required by your server. The Folia edition uses entity and global-region schedulers and delegates nametags and the tab list to a compatible TAB or PlaceholderAPI integration. Standalone chat formatting remains available. Dialogs require a server exposing Paper's Dialog API. The inventory UI is the fallback for preset selection.
 
-Expected game versions:
-- 1.19.x
-- 1.20.x
-- 1.21.x
-- 26.1.x / 26.2.x / 26.3, pending live testing
+Build the standard edition with `mvn clean package`. Build the Folia edition with `mvn -Pfolia clean package`. The Folia build goes to `target/folia`.
 
-Paper 26.3 requires Java 25. The plugin's Java 17 bytecode target is retained for older servers; it does not replace the server's Java requirement. The 26.3 candidate has not yet been validated on a live 26.3 server.
-
-This is a beta build. Test on your exact server jar before marking it stable.
+The linked GitHub repository's latest source tag is 2.4.3-beta. Source for the 2.5.0-beta presets, dialogs, and animations in this build was recovered from the published Modrinth binary. Keep your original 2.5.0 source history if you have it.
 
 ## Features
 
 - Temporary and permanent prefixes/suffixes
+- Permanent presets via `/mt createtag` and permission-based selection through `/tags`
 - Per-LuckPerms-group default prefixes/suffixes (`groups.yml`), rendered by MistTags itself so animated group tags work everywhere -- chat included, not just TAB/nametags
 - `/mt addprefix`, `/mt addsuffix`, `/mt removeprefix`, `/mt removesuffix`
 - `/mt list`, `/mt check`, `/mt stats`, `/mt preview`, `/mt reload`
@@ -43,17 +36,20 @@ This is a beta build. Test on your exact server jar before marking it stable.
 
 ## Display Modes
 
-- `auto`: if TAB or LPC is installed with PlaceholderAPI, MistTags auto-wires smart placeholders into those configs and hands display/chat to them. If no supported display/chat plugin is found, MistTags uses standalone mode.
+- `auto`: uses TAB directly when available or hands off to a configured placeholder integration. Without a detected integration, MistTags uses standalone display.
 - `tab`: pushes tags into TAB. Normal TAB/LuckPerms prefixes stay until a player has an active MistTags tag; then MistTags wins for that player.
 - `standalone`: MistTags formats chat/nametags/tablist itself.
 - `placeholder-only`: MistTags only exposes PlaceholderAPI values for another plugin to render.
 
-Smart placeholders:
+Smart placeholders
+
 - `%misttags_display_prefix%`: MistTags prefix if active, otherwise LuckPerms prefix. Adds one trailing display space when not empty.
 - `%misttags_display_suffix%`: MistTags suffix if active, otherwise LuckPerms suffix. Adds one leading display space when not empty.
 
 ## Notes
 
-If using MySQL and emojis, use an `utf8mb4` database/table/connection setup.
+Config changes to other plugins require `integrations.auto-configure: true`. Set it to `false` on existing installations to disable automatic edits. Previously written placeholders can still be configured manually.
+
+MySQL/MariaDB storage works across servers with field-specific writes. Each server keeps a local tag cache, so changes from another server become visible when that cache is loaded again. Concurrent writes to the same player field resolve in database commit order. Upgrade every instance sharing the database together. Older builds can replace the full table on save. For emojis, configure your database and tables for `utf8mb4`.
 
 For Modrinth, upload the jar as beta until tested on the exact versions/loaders you select.

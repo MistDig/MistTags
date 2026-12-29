@@ -1,166 +1,181 @@
 package com.mistdig.misttags;
 
+import com.mistdig.misttags.tags.PlayerTagData;
+import com.mistdig.misttags.tags.AnimationSpec;
+import com.mistdig.misttags.format.MiniMessageSanitizer;
+import com.mistdig.misttags.format.TagColorUtil;
+import com.mistdig.misttags.format.TagSpacingUtil;
+
+import java.time.Duration;
+import java.time.Instant;
 import me.clip.placeholderapi.PlaceholderAPI;
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 
-import java.time.Duration;
-import java.time.Instant;
-
 public class TagExpansion extends PlaceholderExpansion {
+   private final MistTagsRuntime plugin;
 
-    private final MistTags plugin;
+   public TagExpansion(MistTagsRuntime var1) {
+      this.plugin = var1;
+   }
 
-    public TagExpansion(MistTags plugin) {
-        this.plugin = plugin;
-    }
+   public String getAuthor() {
+      return "MistDig";
+   }
 
-    @Override public String getAuthor() { return "MistDig"; }
-    @Override public String getIdentifier() { return "misttags"; }
-    @Override public String getVersion() { return plugin.getDescription().getVersion(); }
-    @Override public boolean persist() { return true; }
+   public String getIdentifier() {
+      return "misttags";
+   }
 
-    @Override
-    public String onRequest(OfflinePlayer player, String params) {
-        String key = params.toLowerCase();
-        String serverValue = serverPlaceholder(key);
-        if (serverValue != null) return serverValue;
-        if (player == null) return "";
+   public String getVersion() {
+      return plugin.version();
+   }
 
-        // Read-only lookup against the in-memory cache. Expiry is handled exclusively by
-        // MistTags' own main-thread sweep, so this never writes to shared state and is
-        // safe to call from whatever thread the requesting plugin (TAB, DeluxeMenus, etc.)
-        // happens to use.
-        PlayerTagData data = plugin.getData(player.getUniqueId());
-        if (data == null) return switch (key) {
-            case "has_prefix", "has_suffix", "has_any", "prefix_permanent", "suffix_permanent" -> "false";
-            case "prefix_expires_at", "suffix_expires_at", "prefix_remaining_seconds",
-                    "suffix_remaining_seconds", "last_seen",
-                    "custom_prefix_cooldown_seconds", "custom_suffix_cooldown_seconds" -> "0";
-            default -> "";
-        };
+   public boolean persist() {
+      return true;
+   }
 
-        return switch (key) {
-            case "prefix" -> TagSpacingUtil.prefix(render(data.getPrefix()));
-            case "suffix" -> TagSpacingUtil.suffix(render(data.getSuffix()));
-            case "display_prefix" -> TagSpacingUtil.prefix(displayValue(player, data.getPrefix(), true));
-            case "display_suffix" -> TagSpacingUtil.suffix(displayValue(player, data.getSuffix(), false));
-            case "prefix_or_none" -> valueOrNone(render(data.getPrefix()));
-            case "suffix_or_none" -> valueOrNone(render(data.getSuffix()));
-            case "display_prefix_or_none" -> valueOrNone(displayValue(player, data.getPrefix(), true));
-            case "display_suffix_or_none" -> valueOrNone(displayValue(player, data.getSuffix(), false));
-            case "prefix_raw" -> nullToEmpty(data.getPrefix());
-            case "suffix_raw" -> nullToEmpty(data.getSuffix());
-            case "prefix_plain" -> plain(render(data.getPrefix()));
-            case "suffix_plain" -> plain(render(data.getSuffix()));
-            case "has_prefix" -> String.valueOf(data.getPrefix() != null);
-            case "has_suffix" -> String.valueOf(data.getSuffix() != null);
-            case "has_any" -> String.valueOf(!data.isEmpty());
-            case "prefix_expires_at" -> String.valueOf(data.getPrefixExpire());
-            case "suffix_expires_at" -> String.valueOf(data.getSuffixExpire());
-            case "prefix_remaining_seconds" -> String.valueOf(remainingSeconds(data.getPrefixExpire()));
-            case "suffix_remaining_seconds" -> String.valueOf(remainingSeconds(data.getSuffixExpire()));
-            case "prefix_remaining" -> remainingText(data.getPrefixExpire());
-            case "suffix_remaining" -> remainingText(data.getSuffixExpire());
-            case "prefix_permanent" -> String.valueOf(data.getPrefix() != null && data.getPrefixExpire() == 0);
-            case "suffix_permanent" -> String.valueOf(data.getSuffix() != null && data.getSuffixExpire() == 0);
-            case "name_color" -> TagColorUtil.colorTagForMiniMessage(render(data.getPrefix()));
-            case "last_seen" -> String.valueOf(data.getLastSeen());
-            case "last_seen_iso" -> data.getLastSeen() > 0 ? Instant.ofEpochMilli(data.getLastSeen()).toString() : "";
-            case "custom_prefix_cooldown_seconds" -> String.valueOf(customCooldownSeconds(data.getLastCustomPrefixChange()));
-            case "custom_suffix_cooldown_seconds" -> String.valueOf(customCooldownSeconds(data.getLastCustomSuffixChange()));
-            default -> null;
-        };
-    }
+   public String onRequest(OfflinePlayer var1, String var2) {
+      String var3 = var2.toLowerCase();
+      String var4 = this.serverPlaceholder(var3);
+      if (var4 != null) {
+         return var4;
+      } else if (var1 == null) {
+         return "";
+      } else {
+         PlayerTagData var5 = this.plugin.getData(var1.getUniqueId());
+         if (var5 == null) {
+            return switch (var3) {
+               case "has_prefix", "has_suffix", "has_any", "prefix_permanent", "suffix_permanent" -> "false";
+               case "prefix_expires_at", "suffix_expires_at", "prefix_remaining_seconds", "suffix_remaining_seconds", "last_seen", "custom_prefix_cooldown_seconds", "custom_suffix_cooldown_seconds" -> "0";
+               default -> "";
+            };
+         } else {
+            return switch (var3) {
+               case "prefix" -> TagSpacingUtil.prefix(this.render(this.plugin.effectiveTag(var5, true)));
+               case "suffix" -> TagSpacingUtil.suffix(this.render(this.plugin.effectiveTag(var5, false)));
+               case "selected_prefix_id" -> this.nullToEmpty(var5.getSelectedPrefix());
+               case "selected_suffix_id" -> this.nullToEmpty(var5.getSelectedSuffix());
+               case "display_prefix" -> TagSpacingUtil.prefix(this.displayValue(var1, var5.getPrefix(), true));
+               case "display_suffix" -> TagSpacingUtil.suffix(this.displayValue(var1, var5.getSuffix(), false));
+               case "prefix_or_none" -> this.valueOrNone(this.render(this.plugin.effectiveTag(var5, true)));
+               case "suffix_or_none" -> this.valueOrNone(this.render(this.plugin.effectiveTag(var5, false)));
+               case "display_prefix_or_none" -> this.valueOrNone(this.displayValue(var1, var5.getPrefix(), true));
+               case "display_suffix_or_none" -> this.valueOrNone(this.displayValue(var1, var5.getSuffix(), false));
+               case "prefix_raw" -> this.nullToEmpty(this.plugin.effectiveTag(var5, true));
+               case "suffix_raw" -> this.nullToEmpty(this.plugin.effectiveTag(var5, false));
+               case "prefix_plain" -> this.plain(this.render(this.plugin.effectiveTag(var5, true)));
+               case "suffix_plain" -> this.plain(this.render(this.plugin.effectiveTag(var5, false)));
+               case "has_prefix" -> String.valueOf(this.plugin.effectiveTag(var5, true) != null);
+               case "has_suffix" -> String.valueOf(this.plugin.effectiveTag(var5, false) != null);
+               case "has_any" -> String.valueOf(this.plugin.effectiveTag(var5, true) != null || this.plugin.effectiveTag(var5, false) != null);
+               case "prefix_expires_at" -> String.valueOf(var5.getPrefixExpire());
+               case "suffix_expires_at" -> String.valueOf(var5.getSuffixExpire());
+               case "prefix_remaining_seconds" -> String.valueOf(this.remainingSeconds(var5.getPrefixExpire()));
+               case "suffix_remaining_seconds" -> String.valueOf(this.remainingSeconds(var5.getSuffixExpire()));
+               case "prefix_remaining" -> this.remainingText(var5.getPrefixExpire());
+               case "suffix_remaining" -> this.remainingText(var5.getSuffixExpire());
+               case "prefix_permanent" -> String.valueOf(
+                  this.plugin.effectiveTag(var5, true) != null && (var5.getPrefix() == null || var5.isPrefixExpired() || var5.getPrefixExpire() == 0L)
+               );
+               case "suffix_permanent" -> String.valueOf(
+                  this.plugin.effectiveTag(var5, false) != null && (var5.getSuffix() == null || var5.isSuffixExpired() || var5.getSuffixExpire() == 0L)
+               );
+               case "name_color" -> TagColorUtil.colorTagForMiniMessage(this.render(this.plugin.effectiveTag(var5, true)));
+               case "last_seen" -> String.valueOf(var5.getLastSeen());
+               case "last_seen_iso" -> var5.getLastSeen() > 0L ? Instant.ofEpochMilli(var5.getLastSeen()).toString() : "";
+               case "custom_prefix_cooldown_seconds" -> String.valueOf(this.customCooldownSeconds(var5.getLastCustomPrefixChange()));
+               case "custom_suffix_cooldown_seconds" -> String.valueOf(this.customCooldownSeconds(var5.getLastCustomSuffixChange()));
+               default -> null;
+            };
+         }
+      }
+   }
 
-    private String serverPlaceholder(String key) {
-        return switch (key) {
-            case "active_prefixes" -> String.valueOf(plugin.getAllPlayerData().stream().filter(d -> d.getPrefix() != null).count());
-            case "active_suffixes" -> String.valueOf(plugin.getAllPlayerData().stream().filter(d -> d.getSuffix() != null).count());
-            case "active_players" -> String.valueOf(plugin.getAllPlayerData().stream().filter(d -> !d.isEmpty()).count());
-            case "animated_players" -> String.valueOf(plugin.getAllPlayerData().stream().filter(this::hasAnimation).count());
-            case "animations_loaded" -> String.valueOf(plugin.getAnimations().size());
-            case "animations_running" -> String.valueOf(plugin.getAnimations().values().stream().filter(a -> a.getFrameCount() > 1).count());
-            case "cached_players" -> String.valueOf(plugin.getAllPlayerData().size());
-            case "display_mode" -> plugin.getDisplayModeName();
-            case "database_enabled" -> String.valueOf(plugin.isDatabaseEnabled());
-            default -> null;
-        };
-    }
+   private String serverPlaceholder(String var1) {
+      return switch (var1) {
+         case "active_prefixes" -> String.valueOf(this.plugin.getAllPlayerData().stream().filter(var0 -> var0.getPrefix() != null).count());
+         case "active_suffixes" -> String.valueOf(this.plugin.getAllPlayerData().stream().filter(var0 -> var0.getSuffix() != null).count());
+         case "active_players" -> String.valueOf(this.plugin.getAllPlayerData().stream().filter(var0 -> !var0.isEmpty()).count());
+         case "animated_players" -> String.valueOf(this.plugin.getAllPlayerData().stream().filter(this::hasAnimation).count());
+         case "animations_loaded" -> String.valueOf(this.plugin.getAnimations().size());
+         case "animations_running" -> String.valueOf(this.plugin.getAnimations().values().stream().filter(var0 -> var0.getFrameCount() > 1).count());
+         case "cached_players" -> String.valueOf(this.plugin.getAllPlayerData().size());
+         case "display_mode" -> this.plugin.getDisplayModeName();
+         case "database_enabled" -> String.valueOf(this.plugin.isDatabaseEnabled());
+         default -> null;
+      };
+   }
 
-    private String render(String stored) {
-        return plugin.renderStoredRaw(stored);
-    }
+   private String render(String var1) {
+      return this.plugin.renderStoredRaw(var1);
+   }
 
-    private String nullToEmpty(String value) {
-        return value == null ? "" : value;
-    }
+   private String nullToEmpty(String var1) {
+      return var1 == null ? "" : var1;
+   }
 
-    private String valueOrNone(String value) {
-        if (value == null || MiniMessageSanitizer.plainText(value).isBlank()) return "<red>None</red>";
-        return value;
-    }
+   private String valueOrNone(String var1) {
+      return var1 != null && !MiniMessageSanitizer.plainText(var1).isBlank() ? var1 : "<red>None</red>";
+   }
 
-    // Fallback order when a player has no active MistTags tag: MistTags-owned group tag
-    // (groups.yml, resolved to finished text -- safe for any consumer including chat) before
-    // the raw %luckperms_prefix%/%luckperms_suffix% passthrough. That order matters: a group
-    // entry can reference an animation via "anim:<name>", and MistTags renders that itself
-    // instead of handing back placeholder syntax another plugin has to know how to resolve.
-    private String displayValue(OfflinePlayer player, String mistTagsValue, boolean isPrefix) {
-        if (mistTagsValue != null) return render(mistTagsValue);
-        if (player instanceof Player online) {
-            String groupValue = isPrefix
-                    ? plugin.getGroupTagManager().getPrefix(online)
-                    : plugin.getGroupTagManager().getSuffix(online);
-            if (groupValue != null) return groupValue;
-        }
-        String fallbackPlaceholder = isPrefix ? "%luckperms_prefix%" : "%luckperms_suffix%";
-        String resolved = PlaceholderAPI.setPlaceholders(player, fallbackPlaceholder);
-        if (resolved == null || resolved.equalsIgnoreCase(fallbackPlaceholder)) return "";
+   private String displayValue(OfflinePlayer var1, String var2, boolean var3) {
+      String var4 = this.plugin.effectiveTag(this.plugin.getData(var1.getUniqueId()), var3);
+      if (var4 != null) {
+         return this.render(var4);
+      } else {
+         if (var1 instanceof Player var5) {
+            String var6 = var3 ? this.plugin.getGroupTagManager().getPrefix(var5) : this.plugin.getGroupTagManager().getSuffix(var5);
+            if (var6 != null) {
+               return var6;
+            }
+         }
 
-        // setPlaceholders() above only resolves %luckperms_prefix% itself, scanning the
-        // literal string "%luckperms_prefix%" for placeholders -- it doesn't re-scan the raw
-        // meta text that comes back as its answer. So a placeholder someone typed directly
-        // into a LuckPerms prefix/suffix (e.g. a Discord-link checkmark like %tick_linked%,
-        // or TAB's %animation:name%) comes back from the call above still literally present,
-        // unresolved. A plugin that itself does nested resolution (TAB, when building
-        // tablist/nametag text) masks this; one that takes %misttags_display_prefix% at face
-        // value for a single PAPI pass (chat formatters, most consumers) does not. Running
-        // the result through setPlaceholders a second time resolves anything nested in it,
-        // same as MistTags always intended this fallback to hand back finished text.
-        if (resolved.indexOf('%') >= 0) {
-            String rescanned = PlaceholderAPI.setPlaceholders(player, resolved);
-            if (rescanned != null) resolved = rescanned;
-        }
-        return resolved;
-    }
+         String var8 = var3 ? "%luckperms_prefix%" : "%luckperms_suffix%";
+         String var9 = PlaceholderAPI.setPlaceholders(var1, var8);
+         if (var9 != null && !var9.equalsIgnoreCase(var8)) {
+            if (var9.indexOf(37) >= 0) {
+               String var7 = PlaceholderAPI.setPlaceholders(var1, var9);
+               if (var7 != null) {
+                  var9 = var7;
+               }
+            }
 
-    private String plain(String rendered) {
-        return MiniMessageSanitizer.plainText(rendered);
-    }
+            return var9;
+         } else {
+            return "";
+         }
+      }
+   }
 
-    private long remainingSeconds(long expireAt) {
-        if (expireAt <= 0) return 0;
-        return Math.max(0, (expireAt - System.currentTimeMillis() + 999) / 1000);
-    }
+   private String plain(String var1) {
+      return MiniMessageSanitizer.plainText(var1);
+   }
 
-    private String remainingText(long expireAt) {
-        long seconds = remainingSeconds(expireAt);
-        return seconds <= 0 ? "" : DurationParser.describe(Duration.ofSeconds(seconds));
-    }
+   private long remainingSeconds(long var1) {
+      return var1 <= 0L ? 0L : Math.max(0L, (var1 - System.currentTimeMillis() + 999L) / 1000L);
+   }
 
-    private long customCooldownSeconds(long lastChange) {
-        if (lastChange <= 0) return 0;
-        long endsAt = lastChange + (plugin.getCustomTagPolicy().getCooldownSeconds() * 1000L);
-        return Math.max(0, (endsAt - System.currentTimeMillis() + 999) / 1000);
-    }
+   private String remainingText(long var1) {
+      long var3 = this.remainingSeconds(var1);
+      return var3 <= 0L ? "" : DurationParser.describe(Duration.ofSeconds(var3));
+   }
 
-    private boolean hasAnimation(PlayerTagData data) {
-        return startsWithAnim(data.getPrefix()) || startsWithAnim(data.getSuffix());
-    }
+   private long customCooldownSeconds(long var1) {
+      if (var1 <= 0L) {
+         return 0L;
+      } else {
+         long var3 = var1 + this.plugin.getCustomTagPolicy().getCooldownSeconds() * 1000L;
+         return Math.max(0L, (var3 - System.currentTimeMillis() + 999L) / 1000L);
+      }
+   }
 
-    private boolean startsWithAnim(String stored) {
-        return stored != null && stored.toLowerCase().startsWith("anim:");
-    }
+   private boolean hasAnimation(PlayerTagData var1) {
+      return this.startsWithAnim(var1.getPrefix()) || this.startsWithAnim(var1.getSuffix());
+   }
+
+   private boolean startsWithAnim(String var1) {
+      return AnimationSpec.parse(var1) != null;
+   }
 }

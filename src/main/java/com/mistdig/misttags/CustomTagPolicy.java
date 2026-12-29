@@ -1,5 +1,6 @@
 package com.mistdig.misttags;
 
+import com.mistdig.misttags.format.MiniMessageSanitizer;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
 
@@ -7,6 +8,8 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
+import java.util.logging.Logger;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
@@ -16,15 +19,14 @@ import java.util.regex.PatternSyntaxException;
  * any misttags.manage.* node bypass every check in this class entirely; see
  * TagCommand#handleAdd, which only consults this policy on the self-service path.
  *
- * All values are read from config.yml's "custom" section and can be changed without a
- * rebuild; call reload() after the underlying FileConfiguration has been reloaded.
+ * A new policy is constructed when config.yml is reloaded.
  */
 public class CustomTagPolicy {
 
     /** One rank/permission tier and the duration cap it unlocks. */
     public record DurationTier(String permission, Duration maxDuration) {}
 
-    private final MistTags plugin;
+    private final MessageManager messages;
 
     private int cooldownSeconds;
     private int minLength;
@@ -34,21 +36,15 @@ public class CustomTagPolicy {
     private final List<DurationTier> durationTiers = new ArrayList<>();
     private Duration defaultMaxDuration = Duration.ofDays(30);
 
-    public CustomTagPolicy(MistTags plugin) {
-        this.plugin = plugin;
-        reload();
-    }
-
-    public void reload() {
-        FileConfiguration cfg = plugin.getConfig();
-
+    public CustomTagPolicy(FileConfiguration cfg, MessageManager messages, Logger logger) {
+        this.messages = messages;
         cooldownSeconds = Math.max(0, cfg.getInt("custom.cooldown-seconds", 300));
         minLength = Math.max(0, cfg.getInt("custom.min-length", 1));
         maxLength = Math.max(minLength, cfg.getInt("custom.max-length", 16));
 
         bannedWords.clear();
         for (String w : cfg.getStringList("custom.banned-words")) {
-            if (w != null && !w.isBlank()) bannedWords.add(w.toLowerCase());
+            if (w != null && !w.isBlank()) bannedWords.add(w.toLowerCase(Locale.ROOT));
         }
 
         bannedPatterns.clear();
@@ -57,7 +53,7 @@ public class CustomTagPolicy {
             try {
                 bannedPatterns.add(Pattern.compile(raw, Pattern.CASE_INSENSITIVE));
             } catch (PatternSyntaxException e) {
-                plugin.getLogger().warning("Skipping invalid custom.banned-patterns entry '"
+                logger.warning("Skipping invalid custom.banned-patterns entry '"
                         + raw + "': " + e.getMessage());
             }
         }
@@ -71,7 +67,7 @@ public class CustomTagPolicy {
                 if (permObj == null || durObj == null) continue;
                 Duration parsed = DurationParser.parse(String.valueOf(durObj));
                 if (parsed == null) {
-                    plugin.getLogger().warning("Skipping duration-tier with unparsable max-duration '" + durObj + "'");
+                    logger.warning("Skipping duration-tier with unparsable max-duration '" + durObj + "'");
                     continue;
                 }
                 durationTiers.add(new DurationTier(String.valueOf(permObj), parsed));
@@ -114,27 +110,27 @@ public class CustomTagPolicy {
         String plain = MiniMessageSanitizer.plainText(miniMessageTag).trim();
 
         if (plain.isEmpty()) {
-            return plugin.messages().raw("validation-empty", Map.of());
+            return messages.raw("validation-empty", Map.of());
         }
         if (plain.length() < minLength) {
-            return plugin.messages().raw("validation-too-short", Map.of(
+            return messages.raw("validation-too-short", Map.of(
                     "min", String.valueOf(minLength),
                     "plural", minLength == 1 ? "" : "s"
             ));
         }
         if (plain.length() > maxLength) {
-            return plugin.messages().raw("validation-too-long", Map.of("max", String.valueOf(maxLength)));
+            return messages.raw("validation-too-long", Map.of("max", String.valueOf(maxLength)));
         }
 
-        String lower = plain.toLowerCase();
+        String lower = plain.toLowerCase(Locale.ROOT);
         for (String banned : bannedWords) {
             if (lower.contains(banned)) {
-                return plugin.messages().raw("validation-banned-word", Map.of());
+                return messages.raw("validation-banned-word", Map.of());
             }
         }
         for (Pattern pattern : bannedPatterns) {
             if (pattern.matcher(plain).find()) {
-                return plugin.messages().raw("validation-banned-pattern", Map.of());
+                return messages.raw("validation-banned-pattern", Map.of());
             }
         }
 

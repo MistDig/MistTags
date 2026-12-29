@@ -10,12 +10,10 @@
   #                   LuckPerms, EssentialsXChat, NametagEdit, or any other display plugin
   #                   can reference those placeholders in its own config alongside its own
   #                   prefix/suffix, instead of MistTags fighting it for control.
-  # auto             : (recommended, default) if TAB or LPC is installed with
-  #                   PlaceholderAPI, MistTags auto-wires smart placeholders into those
-  #                   plugins and hands display off to them. If no supported display/chat
-  #                   plugin is found, MistTags uses standalone chat/tab/nametag display.
-  #                   This lets /mt addprefix override LuckPerms for tagged players without
-  #                   blanking normal rank prefixes for everyone else.
+  # auto             : Uses TAB directly when available. With explicit integration
+  #                   auto-configuration enabled, TAB or LPC can receive placeholders
+  #                   instead. Otherwise uses standalone or placeholder-only display
+  #                   depending on which integrations are installed.
   mode: auto
 
   # Only relevant in standalone mode.
@@ -51,7 +49,7 @@ integrations:
   # When true, MistTags will detect supported display/chat plugins and place its smart
   # placeholders into their config files automatically. A one-time ".misttags-backup" copy
   # is made beside each file before MistTags edits it.
-  auto-configure: true
+  auto-configure: false
 
   # Reload supported integrations after MistTags edits their config files.
   auto-reload: true
@@ -73,6 +71,8 @@ save-interval-seconds: 10
 
 storage:
   # SQLite is the default. MistTags no longer uses data.yml for game storage.
+  # MySQL/MariaDB instances can share storage. Writes affect individual fields.
+  # Each server loads its own display cache at startup. Upgrade all instances together.
   # Existing data.yml files are imported into the database once, then left as backups.
   #
   # Options:

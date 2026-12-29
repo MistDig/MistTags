@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.5.1-beta
+
+- Kept the 2.5.0-beta preset catalog, selection UI, and animation templates.
+- Abort startup when tag storage cannot load completely. Flush queued writes before closing the pool.
+- Update individual tag and preset fields with transactional upserts. Retry queued writes after temporary database failures.
+- Validate normalized animation input and render MiniMessage with cosmetic resolvers.
+- Make integration configuration edits opt-in on new installations.
+- Ship separate standard and Folia builds. The Folia edition delegates scoreboard-based displays.
+
+
 ## 2.4.3-beta
 
 - Added Save Permanent alongside Save Timed in the prefix/suffix edit dialog.

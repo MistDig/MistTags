@@ -1,16 +1,13 @@
 name: MistTags
-version: 2.4.3-beta
+version: ${project.version}
 main: com.mistdig.misttags.MistTags
 api-version: '1.19'
 description: Lightweight prefix/suffix tags with TAB/LPC/LuckPerms-safe display, PlaceholderAPI, animations, dialogs, and SQLite/MySQL storage.
 website: https://mistdig.github.io/MistTags/
 authors: [MistDig]
 
-# Required for Folia to load the plugin at all -- Folia refuses to enable plugins that
-# don't explicitly declare this, even if they'd otherwise work fine. Safe to leave true on
-# regular Paper/Purpur/etc. too, since it's a no-op there. See MistTagsScheduler for how
-# the actual per-player/global scheduling stays Folia-safe.
-folia-supported: true
+# Maven enables this only in the Folia edition.
+folia-supported: ${misttags.folia}
 
 # All optional. PlaceholderAPI is only needed if you want other plugins to read
 # %misttags_prefix%/%misttags_suffix%. The rest are only "used" in the sense that MistTags
@@ -20,6 +17,10 @@ folia-supported: true
 softdepend: [PlaceholderAPI, TAB, LPC, LuckPerms, NametagEdit, Essentials, DeluxeTags, UltraPrefixes, TitleManager]
 
 commands:
+  tags:
+    description: Browse and select prefix and suffix presets.
+    usage: /tags [prefix|suffix] [page]
+    permission: misttags.tags
   misttags:
     description: Unified MistTags command -- addprefix/addsuffix/removeprefix/removesuffix/list/check/stats/preview/reload.
     usage: /misttags <addprefix|addsuffix|removeprefix|removesuffix|list|check|stats|preview|reload> ...
@@ -42,10 +43,18 @@ commands:
 # staff access to any player (misttags.manage.*) vs. self-service access to your own tag
 # only (misttags.custom). Bukkit's command permission field can't express that distinction.
 permissions:
+  misttags.tags:
+    description: Browse and equip permitted tag presets using /tags
+    default: false
+  misttags.tags.create:
+    description: Create public tag presets using /mt createtag
+    default: op
   misttags.admin:
     description: Full access to every MistTags command and staff tool
     default: op
     children:
+      misttags.tags: true
+      misttags.tags.create: true
       misttags.manage: true
       misttags.reload: true
       misttags.list: true
